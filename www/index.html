@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Auchon</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,7 +17,7 @@
         <header class="header">
             <h1><i class="fas fa-shopping-cart"></i> Liste de courses</h1>
             <div class="header-actions">
-                <button id="authBtn" class="icon-btn" title="Connexion"><i class="fas fa-user"></i></button>
+                <button id="authBtn" class="icon-btn" title="Connexion" aria-label="Connexion"><i class="fas fa-user"></i></button>
             </div>
         </header>
 
@@ -26,7 +26,7 @@
             <aside class="sidebar">
                 <div class="sidebar-header">
                     <h2>Catégories</h2>
-                    <button id="addCategoryBtn" class="btn-icon" title="Ajouter une catégorie"><i class="fas fa-plus"></i></button>
+                    <button id="addCategoryBtn" class="btn-icon" title="Ajouter une catégorie" aria-label="Ajouter une catégorie"><i class="fas fa-plus"></i></button>
                 </div>
                 <nav class="categories-list" id="categoriesList"></nav>
             </aside>
@@ -35,10 +35,10 @@
             <main class="main-content">
                 <div class="main-topbar">
                     <!-- Tabs Navigation -->
-                    <div class="tabs">
-                        <button class="tab-btn active" data-tab="products">Produits</button>
-                        <button class="tab-btn" data-tab="recipes">Recettes</button>
-                        <button class="tab-btn" data-tab="shopping">Liste</button>
+                    <div class="tabs" role="tablist" aria-label="Navigation principale">
+                        <button id="products-tab-btn" class="tab-btn active" data-tab="products" role="tab" aria-controls="products-tab" aria-selected="true"><i class="fas fa-basket-shopping" aria-hidden="true"></i><span>Produits</span></button>
+                        <button id="recipes-tab-btn" class="tab-btn" data-tab="recipes" role="tab" aria-controls="recipes-tab" aria-selected="false"><i class="fas fa-book-open" aria-hidden="true"></i><span>Recettes</span></button>
+                        <button id="shopping-tab-btn" class="tab-btn" data-tab="shopping" role="tab" aria-controls="shopping-tab" aria-selected="false"><i class="fas fa-list-check" aria-hidden="true"></i><span>Liste</span></button>
                     </div>
 
                     <div class="products-toolbar active" id="productsToolbar">
@@ -52,13 +52,13 @@
                 </div>
 
                 <!-- Products Tab -->
-                <section id="products-tab" class="tab-content active">
+                <section id="products-tab" class="tab-content active" role="tabpanel" aria-labelledby="products-tab-btn">
                     <div class="products-header"></div>
                     <div class="search-bar">
-                        <input id="productSearchInput" type="search" maxlength="100" placeholder="Rechercher un ingrédient..." class="input-field search-input">
+                        <input id="productSearchInput" type="search" maxlength="100" placeholder="Rechercher un ingrédient..." aria-label="Rechercher un ingrédient" class="input-field search-input">
                         <div class="search-actions">
-                            <button id="productSearchBtn" class="btn-secondary search-btn" title="Rechercher"><i class="fas fa-search"></i></button>
-                            <button id="productSearchClearBtn" class="btn-secondary search-clear-btn" title="Effacer la recherche"><i class="fas fa-times"></i></button>
+                            <button id="productSearchBtn" class="btn-secondary search-btn" title="Rechercher" aria-label="Rechercher"><i class="fas fa-search"></i></button>
+                            <button id="productSearchClearBtn" class="btn-secondary search-clear-btn" title="Effacer la recherche" aria-label="Effacer la recherche"><i class="fas fa-times"></i></button>
                         </div>
                     </div>
                     <div class="products-body">
@@ -69,7 +69,7 @@
                 </section>
 
                 <!-- Recipes Tab -->
-                <section id="recipes-tab" class="tab-content">
+                <section id="recipes-tab" class="tab-content" role="tabpanel" aria-labelledby="recipes-tab-btn">
                     <div class="recipes-header">
                         <h2>Recettes</h2>
                         <button id="addRecipeBtn" class="btn-primary"><i class="fas fa-plus"></i> Ajouter une recette</button>
@@ -77,18 +77,21 @@
                     <div class="recipes-list" id="recipesList"></div>
                 </section>
                 <!-- Shopping Tab (mobile) -->
-                <section id="shopping-tab" class="tab-content">
+                <section id="shopping-tab" class="tab-content" role="tabpanel" aria-labelledby="shopping-tab-btn">
                     <div class="shopping-header">
                         <h2>Liste finale</h2>
                         <div class="shopping-header-actions">
-                            <button id="clearListBtnTab" class="btn-icon" title="Vider la liste"><i class="fas fa-trash"></i></button>
+                            <button id="clearListBtnTab" class="btn-icon" title="Vider la liste" aria-label="Vider la liste"><i class="fas fa-trash"></i></button>
                         </div>
                     </div>
                     <div class="shopping-list-content">
                         <ul id="shoppingListTab" class="shopping-list"></ul>
                         <div id="emptyStateTab" class="empty-state">Aucun produit sélectionné</div>
                     </div>
-                    <div class="shopping-actions"></div>
+                    <div class="shopping-actions">
+                        <button type="button" class="btn-secondary" data-shopping-action="copy" aria-label="Copier la liste de courses"><i class="fas fa-copy"></i> Copier</button>
+                        <button type="button" class="btn-secondary" data-shopping-action="share" aria-label="Partager la liste de courses"><i class="fas fa-share-alt"></i> Partager</button>
+                    </div>
                 </section>
             </main>
 
@@ -97,7 +100,7 @@
                 <div class="shopping-header">
                     <h2>Liste finale</h2>
                     <div class="shopping-header-actions">
-                        <button id="clearListBtn" class="btn-icon" title="Vider la liste"><i class="fas fa-trash"></i></button>
+                        <button id="clearListBtn" class="btn-icon" title="Vider la liste" aria-label="Vider la liste"><i class="fas fa-trash"></i></button>
                     </div>
                 </div>
                 <div class="shopping-list-content">
@@ -107,6 +110,8 @@
                     </div>
                 </div>
                 <div class="shopping-actions">
+                    <button type="button" class="btn-secondary" data-shopping-action="copy" aria-label="Copier la liste de courses"><i class="fas fa-copy"></i> Copier</button>
+                    <button type="button" class="btn-secondary" data-shopping-action="share" aria-label="Partager la liste de courses"><i class="fas fa-share-alt"></i> Partager</button>
                 </div>
             </aside>
         </div>
@@ -118,10 +123,10 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Ajouter une catégorie</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
-                <input type="text" id="categoryInput" placeholder="Nom de la catégorie" class="input-field">
+                <input type="text" id="categoryInput" placeholder="Nom de la catégorie" aria-label="Nom de la catégorie" class="input-field">
             </div>
             <div class="modal-footer">
                 <button class="btn-secondary modal-close">Annuler</button>
@@ -135,10 +140,10 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Ajouter un produit</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
-                <input type="text" id="productInput" placeholder="Nom du produit" class="input-field">
+                <input type="text" id="productInput" placeholder="Nom du produit" aria-label="Nom du produit" class="input-field">
             </div>
             <div class="modal-footer">
                 <button class="btn-secondary modal-close">Annuler</button>
@@ -152,7 +157,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Créer un ingrédient</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
                 <p>Créer « <strong id="createIngredientName"></strong> » dans la catégorie :</p>
@@ -171,10 +176,10 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Ajouter une recette</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
-                <input type="text" id="recipeNameInput" placeholder="Nom de la recette" class="input-field">
+                <input type="text" id="recipeNameInput" placeholder="Nom de la recette" aria-label="Nom de la recette" class="input-field">
                 <div class="recipe-ingredients">
                     <label>Ingrédients :</label>
                     <div id="ingredientsList" class="ingredients-input-list"></div>
@@ -193,7 +198,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="recipeDetailsTitle">Détails de la recette</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="recipe-actions-row">
@@ -213,10 +218,10 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Modifier le produit</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
-                <input type="text" id="editProductInput" placeholder="Nom du produit" class="input-field">
+                <input type="text" id="editProductInput" placeholder="Nom du produit" aria-label="Nom du produit" class="input-field">
             </div>
             <div class="modal-footer">
                 <button class="btn-secondary modal-close">Annuler</button>
@@ -230,10 +235,10 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Modifier la catégorie</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
-                <input type="text" id="editCategoryInput" placeholder="Nom de la catégorie" class="input-field">
+                <input type="text" id="editCategoryInput" placeholder="Nom de la catégorie" aria-label="Nom de la catégorie" class="input-field">
             </div>
             <div class="modal-footer">
                 <button class="btn-danger modal-close" id="deleteCategoryBtn"><i class="fas fa-trash"></i> Supprimer</button>
@@ -247,7 +252,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Modifier les ingrédients</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="recipe-ingredients">
@@ -268,14 +273,14 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3>Connexion</h3>
-                <button class="modal-close">&times;</button>
+                <button class="modal-close" aria-label="Fermer">&times;</button>
             </div>
             <div class="modal-body">
                 <p>Connectez-vous pour synchroniser vos données entre vos appareils.</p>
                 <button id="googleSignInBtn" class="btn-primary btn-full"><i class="fab fa-google"></i> Se connecter avec Google</button>
                 <div class="divider">ou</div>
-                <input type="email" id="emailInput" placeholder="Email" class="input-field">
-                <input type="password" id="passwordInput" placeholder="Mot de passe" class="input-field">
+                <input type="email" id="emailInput" placeholder="Email" aria-label="Email" class="input-field">
+                <input type="password" id="passwordInput" placeholder="Mot de passe" aria-label="Mot de passe" class="input-field">
             </div>
             <div class="modal-footer">
                 <button id="emailLoginBtn" class="btn-secondary">Connexion</button>

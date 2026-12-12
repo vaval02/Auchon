@@ -5,25 +5,36 @@
 }
 
 :root {
-    --primary: #4CAF50;
-    --primary-light: #81C784;
-    --secondary: #2196F3;
-    --secondary-light: #64B5F6;
-    --bg: #f5f5f5;
+    color-scheme: light;
+    --primary: #2f6b4f;
+    --primary-hover: #24543d;
+    --primary-light: #e4f2e9;
+    --secondary: #315e8a;
+    --secondary-light: #5d8fbe;
+    --bg: #f3f6f4;
     --bg-dark: #ffffff;
-    --text: #333333;
-    --text-light: #666666;
-    --border: #e0e0e0;
-    --shadow: 0 2px 16px rgba(0, 0, 0, 0.12);
-    --radius: 14px;
+    --text: #1f2d25;
+    --text-light: #53625a;
+    --border: #dbe5dd;
+    --shadow: 0 8px 24px rgba(25, 55, 37, 0.1);
+    --radius: 16px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --touch-target: 44px;
+    --bottom-nav-height: 68px;
 }
 
 body.dark-mode {
-    --bg: #1e1e1e;
-    --bg-dark: #2d2d2d;
-    --text: #ffffff;
-    --text-light: #b0b0b0;
-    --border: #404040;
+    color-scheme: dark;
+    --bg: #121b16;
+    --bg-dark: #1b2820;
+    --text: #edf5ef;
+    --text-light: #b4c4b8;
+    --border: #35473b;
+    --primary-light: #294c38;
 }
 
 html, body {
@@ -45,17 +56,6 @@ html, body {
 *::-webkit-scrollbar {
     width: 0;
     height: 0;
-}
-
-body, body * {
-    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    font-size: 1rem;
-}
-
-.app {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
 }
 
 /* Header */
@@ -1391,4 +1391,444 @@ body:not(.products-active) .sidebar {
 *::-webkit-scrollbar {
     width: 0;
     height: 0;
+}
+
+body, body * {
+    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-size: 1rem;
+}
+
+.app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+body.light-mode {
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    body:not(.light-mode) {
+        color-scheme: dark;
+        --bg: #121b16;
+        --bg-dark: #1b2820;
+        --text: #edf5ef;
+        --text-light: #b4c4b8;
+        --border: #35473b;
+        --primary-light: #294c38;
+    }
+}
+
+button,
+select,
+input:not([type="checkbox"]) {
+    font: inherit;
+}
+
+button {
+    min-height: var(--touch-target);
+    touch-action: manipulation;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 3px solid var(--secondary-light);
+    outline-offset: 2px;
+}
+
+.input-field:focus-visible {
+    outline: 3px solid var(--secondary-light);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+button:active {
+    filter: brightness(0.92);
+}
+
+input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    accent-color: var(--primary);
+}
+
+.ingredient-check-item input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+}
+
+.product-item input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+}
+
+.category-actions button:not(:disabled) {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+}
+
+.btn-icon,
+.icon-btn,
+.search-btn,
+.search-clear-btn,
+.category-section-action-btn,
+.category-actions button,
+.product-edit,
+.product-delete,
+.qty-control-btn,
+.item-remove,
+.recipe-delete,
+.recipe-actions button,
+.shopping-actions button,
+.ingredient-input-row button,
+.modal-close {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+}
+
+.btn-icon {
+    background: var(--primary);
+    color: #fff;
+}
+
+.btn-icon:hover {
+    background: var(--primary-hover);
+}
+
+.category-btn.active {
+    color: var(--text);
+    background: var(--primary-light);
+}
+
+.ingredient-qty-badge {
+    color: var(--text);
+    background: var(--primary-light);
+}
+
+.product-item,
+.recipe-item,
+.shopping-item {
+    animation: none;
+}
+
+::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+* {
+    scrollbar-width: thin;
+    -ms-overflow-style: auto;
+}
+
+*::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+*::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+}
+
+@media (max-width: 900px) {
+    .app {
+        height: 100vh;
+        height: 100dvh;
+        padding-top: env(safe-area-inset-top);
+    }
+
+    .header {
+        flex: 0 0 auto;
+        padding: 10px 14px;
+        min-height: 60px;
+        gap: 12px;
+    }
+
+    .header h1 {
+        font-size: 1.1rem;
+        line-height: 1.25;
+    }
+
+    .container {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+        overflow: hidden;
+        gap: 0;
+        background: var(--bg-dark);
+    }
+
+    .main-content {
+        min-height: 0;
+        padding: 0;
+        border-radius: 0;
+    }
+
+    .main-topbar {
+        position: relative;
+        z-index: 20;
+        border-bottom: 0;
+    }
+
+    .tabs {
+        position: fixed;
+        top: auto;
+        z-index: 100;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 8px;
+        width: 100%;
+        height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+        min-height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+        padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+        overflow: visible;
+        background: var(--bg-dark);
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -6px 20px rgba(25, 55, 37, 0.08);
+    }
+
+    .tab-btn {
+        display: flex;
+        min-width: 0;
+        min-height: var(--touch-target);
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        margin: 0;
+        padding: 4px 2px;
+        border: 0;
+        border-radius: 12px;
+        color: var(--text-light);
+        font-size: 0.72rem;
+        line-height: 1.1;
+        transition: color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .tab-btn i {
+        font-size: 1.05rem;
+    }
+
+    .tab-btn.active {
+        color: var(--primary);
+        background: var(--primary-light);
+    }
+
+    .tab-btn:hover {
+        color: var(--primary);
+        background: var(--primary-light);
+    }
+
+    .products-toolbar {
+        min-height: 52px;
+        padding: 6px 14px;
+        border-top: 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .products-category-select {
+        display: flex;
+        width: 100%;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.9rem;
+    }
+
+    .products-category-select select {
+        min-width: 0;
+        min-height: var(--touch-target);
+        flex: 1;
+        max-width: 240px;
+        padding: 8px 12px;
+    }
+
+    .tab-content {
+        min-height: 0;
+        padding: 12px 14px calc(20px + var(--bottom-nav-height) + env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+
+    .products-header,
+    .recipes-header,
+    .shopping-header {
+        margin-bottom: 12px;
+    }
+
+    .products-header h2,
+    .recipes-header h2,
+    .shopping-header h2 {
+        font-size: 1.15rem;
+    }
+
+    .search-bar {
+        width: 100%;
+        min-width: 0;
+        gap: 8px;
+        margin-right: 0;
+        margin-left: 0;
+        margin-bottom: 12px;
+    }
+
+    .search-input {
+        min-width: 0;
+        min-height: var(--touch-target);
+        flex: 1;
+        font-size: 16px;
+    }
+
+    .search-actions {
+        flex: 0 0 auto;
+        gap: 6px;
+    }
+
+    .search-btn,
+    .search-clear-btn {
+        width: var(--touch-target);
+        min-width: var(--touch-target);
+        height: var(--touch-target);
+        padding: 0;
+    }
+
+    section#products-tab .search-btn,
+    section#products-tab .search-clear-btn {
+        width: 44px !important;
+        min-width: 44px !important;
+        height: 44px !important;
+        flex: 0 0 44px !important;
+    }
+
+    .products-list,
+    .recipes-list,
+    .shopping-list {
+        width: 100%;
+        padding-bottom: 12px;
+    }
+
+    .products-list,
+    .recipes-list {
+        gap: 10px;
+    }
+
+    .product-item,
+    .recipe-item,
+    .shopping-item {
+        min-width: 0;
+        border-radius: 14px;
+    }
+
+    .product-item label,
+    .ingredient-check-item label,
+    .shopping-item-name {
+        min-width: 0;
+        min-height: var(--touch-target);
+    }
+
+    .ingredient-check-item {
+        min-height: 52px;
+        gap: 10px;
+    }
+
+    .modal {
+        align-items: center;
+        overflow-y: auto;
+        padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    }
+
+    .modal-content {
+        width: 100%;
+        max-width: 480px;
+        max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        margin: auto 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .modal-content input,
+    .modal-content select,
+    .modal-content textarea {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 380px) {
+    .header {
+        padding-right: 10px;
+        padding-left: 10px;
+    }
+
+    .header h1 {
+        font-size: 1rem;
+    }
+
+    .tab-content {
+        padding-right: 10px;
+        padding-left: 10px;
+    }
+
+    .tabs {
+        padding-right: 8px;
+        padding-left: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+.app-toast {
+    position: fixed;
+    z-index: 200;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: 50%;
+    width: calc(100vw - 24px);
+    max-width: 440px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    color: #fff;
+    background: #8d2929;
+    box-shadow: var(--shadow);
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: center;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-50%, 8px);
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+}
+
+.app-toast--success {
+    background: var(--primary-hover);
+}
+
+.app-toast--warning {
+    background: #76520d;
+}
+
+.app-toast.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+}
+
+@media (max-width: 900px) {
+    .app-toast {
+        bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 12px);
+    }
 }

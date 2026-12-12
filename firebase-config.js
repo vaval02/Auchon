@@ -11,4 +11,3 @@ window.firebaseConfig = {
   appId: "1:947861714319:web:e6c3c6362c01d20da887fa",
   measurementId: "G-96P1FG8TPP"
 };
-console.log('Firebase config loaded', window.firebaseConfig);

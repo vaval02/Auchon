@@ -1,8 +1,8 @@
-# 🔐 Configuration Firebase Sécurisée
+# Configuration Firebase sécurisée
 
-## ⚠️ IMPORTANT: Règles Firestore
+## Important : règles Firestore
 
-Pour protéger les données de chaque utilisateur, il faut configurer les règles Firestore.
+Le dépôt contient `firestore.rules`, qui correspond à l'accès utilisé par l'application : un document `users/{uid}` par compte. Les autres collections sont refusées par défaut.
 
 ---
 
@@ -15,37 +15,22 @@ Pour protéger les données de chaque utilisateur, il faut configurer les règle
 
 ---
 
-## 🔒 Copiez ces règles
+## Règles du dépôt
 
-**Remplacez le contenu actuel par ceci** :
+Déployez ces règles depuis la console Firebase ou avec la Firebase CLI après avoir vérifié le projet cible :
 
 ```firestore
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ✅ Données privées par utilisateur
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
-
-      match /{document=**} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
-      }
-    }
-
-    // ✅ Liste partagée entre les appareils du même compte
-    match /sharedLists/{document=**} {
-      allow read, write: if request.auth != null;
-    }
-
-    // ✅ Recettes publiques si besoin
-    match /public_recipes/{document=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
     }
   }
 }
 ```
+
+Le dépôt ne configure pas encore de projet Firebase par défaut. Ne publiez pas ces règles avant d'avoir confirmé le projet dans la console.
 
 ---
 
@@ -54,17 +39,17 @@ service cloud.firestore {
 | Règle | Effet |
 |-------|-------|
 | `request.auth.uid == uid` | Seulement l'utilisateur propriétaire peut voir/modifier |
-| `/users/{uid}` | Chaque utilisateur a un dossier personnel |
-| `if true` | Lecture publique (pour recettes partagées) |
-| `if request.auth != null` | Faut être loggé pour écrire |
+| `/users/{uid}` | Seul le compte propriétaire peut lire ou modifier son document |
+| Toute autre collection | Refusée par défaut |
 
 ---
 
-## ✅ Appuyez sur "Publish"
+## Publier et vérifier
 
-1. Vérifiez que les règles sont correctes
-2. Cliquez **"Publish"**
-3. Attendez confirmation
+1. Vérifiez que le projet Firebase sélectionné est le bon.
+2. Vérifiez que les règles correspondent au contenu de `firestore.rules`.
+3. Cliquez **"Publish"**
+4. Attendez confirmation
 
 ---
 
@@ -151,9 +136,9 @@ La sécurité est garantie par :
 
 ## 💡 Conseils de sécurité
 
-1. **Ne partagez jamais votre Firebase config**
-   - Elle est publique (c'est normal!)
-   - Mais les clés API doivent avoir des restrictions
+1. **Protégez votre projet Firebase**
+   - La configuration cliente Firebase est visible dans l'application par conception.
+   - Restreignez les clés API et protégez les données avec les règles Firestore et Firebase Auth.
 
 2. **Testez les règles**
    - Utilisez Firestore Emulator localement
@@ -184,9 +169,9 @@ Si vous avez des erreurs Firebase :
 
 ---
 
-## ✅ Checklist avant production
+## Checklist avant production
 
-- [ ] Règles Firestore configurées
+- [ ] Règles Firestore restrictives publiées et vérifiées dans le projet Firebase utilisé
 - [ ] Authentification testée
 - [ ] Chaque user voit que ses données
 - [ ] Pas d'avertissements Firebase
@@ -195,4 +180,4 @@ Si vous avez des erreurs Firebase :
 
 ---
 
-**Vous êtes maintenant sécurisé!** 🔒
+La présence de ces règles dans le dépôt ne prouve pas qu'elles sont publiées sur le projet Firebase. Vérifiez leur état dans la console avant la mise en production.

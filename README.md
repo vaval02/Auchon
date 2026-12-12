@@ -83,12 +83,7 @@ L'application peut synchroniser vos données entre plusieurs appareils via Fireb
 
 Les modifications sont alors synchronisées automatiquement lorsque vous êtes connecté.
 
-## 🎨 Design et Personnalisation
-
-### Thème
-- **Mode clair** : Design minimaliste et épuré
-- **Mode sombre** : Activez via le bouton 🌙 dans l'en-tête
-- Les préférences sont mémorisées
+## 🎨 Design et affichage
 
 ### Responsive
 - **Desktop** : Disposition 3 colonnes (catégories, produits, liste)
@@ -113,8 +108,7 @@ Les modifications sont alors synchronisées automatiquement lorsque vous êtes c
 ## 🔧 Boutons d'Action
 
 ### En-tête
-- 🌙 **Mode sombre** : Basculer le thème
-- ↻ **Réinitialiser** : Effacer toutes les données (avec confirmation)
+- Connexion Firebase (si configurée)
 
 ### Barre latérale gauche
 - **+** : Ajouter une nouvelle catégorie
@@ -132,7 +126,7 @@ Les modifications sont alors synchronisées automatiquement lorsque vous êtes c
 - **✕** (en haut) : Vider complètement la liste
 - **📋 Copier** : Copier la liste au presse-papiers
 - **📤 Partager** : Partager la liste (sur mobiles)
-- **✕** (par produit) : Supprimer un produit individual
+- **✕** (par produit) : Supprimer un produit individuel
 
 ## 📊 Exemple de Workflow
 
@@ -153,7 +147,6 @@ Les modifications sont alors synchronisées automatiquement lorsque vous êtes c
 
 - Vous pouvez ajouter des quantités dans les recettes (ex: "500g", "1 boîte")
 - Les produits cochés restent mémorisés quand vous changez de catégorie
-- Vous pouvez réinitialiser l'app complètement avec le bouton ↻
 - La liste se met à jour en temps réel
 - Les quantités s'additionnent toujours quand vous sélectionnez le même produit plusieurs fois
 
@@ -167,13 +160,11 @@ Les modifications sont alors synchronisées automatiquement lorsque vous êtes c
 
 ## 🎯 Bonus Inclus
 
-- ✨ Mode sombre
 - 🔄 Synchronisation automatique via localStorage
 - 📋 Copie facile de la liste
 - 📤 Partage natif (mobiles)
 - 📱 Design entièrement responsive
-- ⚡ Aucune dépendance externe
-- 🚀 Chargement ultra-rapide
+- 🔎 Recherche tolérante aux fautes
 
 ## 📝 Notes Techniques
 
@@ -192,21 +183,14 @@ Si vous activez la synchronisation Firebase, les données sont stockées uniquem
 
 **Créé avec ❤️ | Libre d'utilisation**
 
-## 🛠️ Démarrage local (mock server + site statique)
+## 🛠️ Démarrage local
 
-Pour tester rapidement l'application localement :
+Pour tester rapidement l'application web :
 
 - Installer les dépendances (si nécessaire) :
 
 ```bash
 npm install
-```
-
-- Lancer le mock server (API fuzzy search) :
-
-```bash
-npm run start-server
-# puis ouvrir http://localhost:3000 si vous voulez tester l'API
 ```
 
 - Servir le dossier `www/` (UI) :
@@ -215,12 +199,3 @@ npm run start-server
 npm run serve-www
 # puis ouvrir http://localhost:8080
 ```
-
-Le mock server fournit des endpoints simples :
-
-- `GET /categories` — liste des catégories
-- `GET /products?q=terme` — recherche de produits
-- `POST /products` — ajouter un produit (body JSON: `{ categoryId, name }`)
-- `GET /search?q=terme` — recherche fuzzy (retourne les meilleurs candidats)
-
-Ces endpoints sont fournis uniquement pour faciliter les tests locaux et peuvent être remplacés par un backend réel (Firebase, Node.js, etc.).

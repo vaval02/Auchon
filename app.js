@@ -20,17 +20,51 @@ class ShoppingListApp {
         const savedData = localStorage.getItem('shoppingListData');
         const defaultCategories = this.getDefaultCategories();
         if (savedData) {
-            const data = JSON.parse(savedData);
-            this.categories = Array.isArray(data.categories)
-                ? this.mergeSavedCategories(data.categories)
-                : defaultCategories;
-            this.recipes = Array.isArray(data.recipes) ? data.recipes : this.getDefaultRecipes();
-            this.shoppingList = data.shoppingList || {};
+            try {
+                const data = JSON.parse(savedData);
+                if (!data || typeof data !== 'object' || Array.isArray(data)) {
+                    throw new Error('Données locales invalides');
+                }
+                const validCategories = data.categories === undefined || (Array.isArray(data.categories) && data.categories.every(category =>
+                    category && typeof category.id === 'string' && typeof category.name === 'string' &&
+                    Array.isArray(category.products) && category.products.every(product =>
+                        product && typeof product.name === 'string'
+                    )
+                ));
+                const validRecipes = data.recipes === undefined || (Array.isArray(data.recipes) && data.recipes.every(recipe =>
+                    recipe && typeof recipe.name === 'string' && Array.isArray(recipe.ingredients) &&
+                    recipe.ingredients.every(ingredient => ingredient && typeof ingredient.name === 'string')
+                ));
+                const validShoppingList = data.shoppingList === undefined ||
+                    (data.shoppingList && typeof data.shoppingList === 'object' && !Array.isArray(data.shoppingList) &&
+                    Object.values(data.shoppingList).every(item => item && typeof item === 'object' && !Array.isArray(item)));
+                if (!validCategories || !validRecipes || !validShoppingList) {
+                    throw new Error('Données locales invalides');
+                }
+                this.categories = Array.isArray(data.categories)
+                    ? this.mergeSavedCategories(data.categories)
+                    : defaultCategories;
+                this.recipes = Array.isArray(data.recipes) ? data.recipes : this.getDefaultRecipes();
+                this.shoppingList = Object.fromEntries(Object.entries(data.shoppingList || {}));
+            } catch (error) {
+                try {
+                    localStorage.setItem('shoppingListDataCorruptBackup', savedData);
+                } catch (backupError) {
+                    console.error('Impossible de sauvegarder les données locales corrompues', backupError);
+                }
+                console.error('Données locales invalides; chargement des données par défaut', error);
+                this.showToast('Les données locales sont invalides. Une copie de récupération a été conservée si possible.');
+                this.categories = defaultCategories;
+                this.recipes = this.getDefaultRecipes();
+                this.shoppingList = {};
+                this.saveData();
+            }
         } else {
             this.categories = defaultCategories;
             this.recipes = this.getDefaultRecipes();
             this.shoppingList = {};
         }
+        this.normalizeDuplicateProducts();
         this.migrateDefaultIngredients();
     }
 
@@ -147,6 +181,56 @@ class ShoppingListApp {
         return merged;
     }
 
+    normalizeDuplicateProducts() {
+        const canonicalProducts = new Map();
+        let catalogChanged = false;
+
+        this.categories.forEach(category => {
+            const products = [];
+            (category.products || []).forEach(product => {
+                const normalizedName = this.normalizeProductName(product.name);
+                if (!normalizedName || !canonicalProducts.has(normalizedName)) {
+                    if (normalizedName) canonicalProducts.set(normalizedName, {
+                        product,
+                        categoryName: category.name
+                    });
+                    products.push(product);
+                } else {
+                    catalogChanged = true;
+                }
+            });
+            category.products = products;
+        });
+
+        const normalizedShoppingList = {};
+        let shoppingListChanged = false;
+        Object.entries(this.shoppingList).forEach(([name, data]) => {
+            const canonical = canonicalProducts.get(this.normalizeProductName(name));
+            const normalizedName = canonical ? canonical.product.name : name;
+            const entry = { ...data };
+            if (canonical) entry.category = canonical.categoryName;
+
+            if (Object.prototype.hasOwnProperty.call(normalizedShoppingList, normalizedName)) {
+                const existing = normalizedShoppingList[normalizedName];
+                existing.quantity = (Number(existing.quantity) || 0) + (Number(entry.quantity) || 0);
+                shoppingListChanged = true;
+            } else {
+                Object.defineProperty(normalizedShoppingList, normalizedName, {
+                    value: entry,
+                    writable: true,
+                    enumerable: true,
+                    configurable: true
+                });
+            }
+            if (normalizedName !== name || entry.category !== data.category) shoppingListChanged = true;
+        });
+
+        if (catalogChanged || shoppingListChanged) {
+            this.shoppingList = normalizedShoppingList;
+            this.saveData();
+        }
+    }
+
     migrateDefaultIngredients() {
         const migrationKey = 'shoppingListIngredientCatalogVersion';
         if (Number(localStorage.getItem(migrationKey)) >= 1) return;
@@ -222,7 +306,10 @@ class ShoppingListApp {
             recipes: this.recipes,
             shoppingList: this.shoppingList
         };
-        const lastUpdated = Date.now();
+        const lastUpdated = Math.max(
+            Date.now(),
+            (Number(localStorage.getItem('shoppingListLastUpdated')) || 0) + 1
+        );
         localStorage.setItem('shoppingListData', JSON.stringify(data));
         localStorage.setItem('shoppingListLastUpdated', lastUpdated.toString());
         // Dispatch event so sync bridge can push to cloud if authenticated
@@ -251,8 +338,14 @@ class ShoppingListApp {
         document.body.classList.add('products-active');
         // listen for remote updates applied by sync bridge
         window.addEventListener('app:remoteUpdate', () => {
+            const selectedCategoryId = this.categories[this.currentCategory]?.id;
             this.loadOrInitializeData();
+            this.currentCategory = selectedCategoryId
+                ? this.categories.findIndex(category => category.id === selectedCategoryId)
+                : -1;
+            if (this.currentCategory < 0 && this.categories.length > 0) this.currentCategory = 0;
             this.renderCategories();
+            this.renderProductsCategorySelect();
             this.renderProducts();
             this.renderRecipes();
             this.renderShoppingList();
@@ -411,16 +504,16 @@ class ShoppingListApp {
             createIngredientBtn.addEventListener('click', () => this.createIngredient());
         }
 
+        document.querySelectorAll('[data-shopping-action]').forEach(button => {
+            button.addEventListener('click', () => {
+                if (button.dataset.shoppingAction === 'copy') this.exportShoppingList();
+                if (button.dataset.shoppingAction === 'share') this.shareShoppingList();
+            });
+        });
+
         const categorySelect = document.getElementById('productsCategorySelect');
         if (categorySelect) {
             categorySelect.addEventListener('change', () => this.handleProductsCategorySelect(categorySelect));
-        }
-
-        const selectAllButton = document.getElementById('selectAllIngredientsBtn');
-        if (selectAllButton) {
-            selectAllButton.addEventListener('click', () => {
-                this.toggleSelectAllIngredients();
-            });
         }
 
         // Edit category & recipe modal actions
@@ -516,6 +609,7 @@ class ShoppingListApp {
             editBtn.className = 'category-edit';
             editBtn.innerHTML = '<i class="fas fa-pen"></i>';
             editBtn.title = 'Renommer la catégorie';
+            editBtn.setAttribute('aria-label', `Renommer ${category.name}`);
             editBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.editCategory(index);
@@ -525,6 +619,7 @@ class ShoppingListApp {
             addProductBtn.className = 'category-add-product';
             addProductBtn.innerHTML = '<i class="fas fa-plus"></i>';
             addProductBtn.title = 'Ajouter un produit dans cette catégorie';
+            addProductBtn.setAttribute('aria-label', `Ajouter un produit dans ${category.name}`);
             addProductBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.handleAddProductToCategory(index);
@@ -623,7 +718,12 @@ class ShoppingListApp {
         const name = input.value.trim();
 
         if (!name) {
-            alert('Veuillez entrer un nom de catégorie');
+            this.showToast('Veuillez entrer un nom de catégorie');
+            return;
+        }
+        if (this.categories.some(category =>
+            this.normalizeProductName(category.name) === this.normalizeProductName(name))) {
+            this.showToast('Une catégorie portant ce nom existe déjà.');
             return;
         }
 
@@ -739,7 +839,7 @@ class ShoppingListApp {
         const categorySelect = document.getElementById('createIngredientCategory');
         const category = this.categories.find(item => item.id === categorySelect.value);
         if (!name || !category) {
-            alert('Choisissez une catégorie pour créer cet ingrédient.');
+            this.showToast('Choisissez une catégorie pour créer cet ingrédient.');
             return;
         }
 
@@ -756,7 +856,7 @@ class ShoppingListApp {
 
         const closeMatch = this.getFuzzyProductMatches(name)[0];
         if (closeMatch) {
-            alert(`Un ingrédient proche existe déjà : ${closeMatch.product.name}.`);
+            this.showToast(`Un ingrédient proche existe déjà : ${closeMatch.product.name}.`, 'warning');
             this.closeModal(document.getElementById('createIngredientModal'));
             this.renderProducts();
             return;
@@ -789,6 +889,7 @@ class ShoppingListApp {
                 createButton.type = 'button';
                 createButton.className = 'ingredient-create-btn';
                 createButton.textContent = `Créer « ${searchQuery} »`;
+                createButton.setAttribute('aria-label', `Créer l'ingrédient ${searchQuery}`);
                 createButton.addEventListener('click', () => this.openCreateIngredientModal(searchQuery));
                 list.appendChild(createButton);
                 return;
@@ -802,7 +903,7 @@ class ShoppingListApp {
                 checkbox.type = 'checkbox';
                 checkbox.id = `product-${product.id}`;
                 checkbox.dataset.productName = product.name;
-                checkbox.checked = this.shoppingList[product.name] !== undefined;
+                checkbox.checked = this.hasShoppingListEntry(product.name);
                 checkbox.addEventListener('change', () => {
                     this.toggleProduct(product.name, checkbox.checked, categoryName);
                 });
@@ -821,6 +922,7 @@ class ShoppingListApp {
                 editBtn.className = 'product-edit';
                 editBtn.innerHTML = '<i class="fas fa-pen"></i>';
                 editBtn.title = 'Renommer ce produit';
+                editBtn.setAttribute('aria-label', `Renommer ${product.name}`);
                 editBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const category = this.categories.find(cat => cat.name === categoryName);
@@ -835,6 +937,7 @@ class ShoppingListApp {
                 deleteBtn.className = 'product-delete';
                 deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
                 deleteBtn.title = 'Supprimer ce produit';
+                deleteBtn.setAttribute('aria-label', `Supprimer ${product.name}`);
                 deleteBtn.addEventListener('click', () => {
                     const category = this.categories.find(cat => cat.name === categoryName);
                     if (category) this.deleteProduct(category, product);
@@ -878,6 +981,7 @@ class ShoppingListApp {
             editBtn.className = 'category-section-action-btn';
             editBtn.innerHTML = '<i class="fas fa-pen"></i>';
             editBtn.title = 'Renommer la catégorie';
+            editBtn.setAttribute('aria-label', `Renommer ${category.name}`);
             editBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.editCategory(index);
@@ -888,6 +992,7 @@ class ShoppingListApp {
             addProductSectionBtn.className = 'category-section-action-btn';
             addProductSectionBtn.innerHTML = '<i class="fas fa-plus"></i>';
             addProductSectionBtn.title = 'Ajouter un produit dans cette catégorie';
+            addProductSectionBtn.setAttribute('aria-label', `Ajouter un produit dans ${category.name}`);
             addProductSectionBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.handleAddProductToCategory(index);
@@ -917,7 +1022,7 @@ class ShoppingListApp {
                     checkbox.type = 'checkbox';
                     checkbox.id = `product-${product.id}`;
                     checkbox.dataset.productName = product.name;
-                    checkbox.checked = this.shoppingList[product.name] !== undefined;
+                    checkbox.checked = this.hasShoppingListEntry(product.name);
                     checkbox.addEventListener('change', () => {
                         this.toggleProduct(product.name, checkbox.checked, category.name);
                     });
@@ -936,6 +1041,7 @@ class ShoppingListApp {
                     editBtn.className = 'product-edit';
                     editBtn.innerHTML = '<i class="fas fa-pen"></i>';
                     editBtn.title = 'Renommer ce produit';
+                    editBtn.setAttribute('aria-label', `Renommer ${product.name}`);
                     editBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         this.editProduct(category, product);
@@ -945,6 +1051,7 @@ class ShoppingListApp {
                     deleteBtn.className = 'product-delete';
                     deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
                     deleteBtn.title = 'Supprimer ce produit';
+                    deleteBtn.setAttribute('aria-label', `Supprimer ${product.name}`);
                     deleteBtn.addEventListener('click', () => {
                         this.deleteProduct(category, product);
                     });
@@ -980,11 +1087,19 @@ class ShoppingListApp {
         const name = input.value.trim();
 
         if (!name) {
-            alert('Veuillez entrer un nom de produit');
+            this.showToast('Veuillez entrer un nom de produit');
             return;
         }
 
         const category = this.categories[this.currentCategory];
+        if (!category) {
+            this.showToast('Choisissez une catégorie avant d’ajouter un produit.');
+            return;
+        }
+        if (this.findProductByNormalizedName(name)) {
+            this.showToast('Un produit portant ce nom existe déjà.');
+            return;
+        }
         const newProduct = {
             id: this.getNextProductId(),
             name: name
@@ -999,8 +1114,18 @@ class ShoppingListApp {
     deleteProduct(category, product) {
         if (confirm(`Supprimer "${product.name}" ?`)) {
             category.products = category.products.filter(p => p.id !== product.id);
+            const remainingCategory = this.findCategoryName(product.name);
+            if (this.hasShoppingListEntry(product.name)) {
+                if (remainingCategory) {
+                    this.shoppingList[product.name].category = remainingCategory;
+                } else {
+                    delete this.shoppingList[product.name];
+                }
+            }
             this.saveData();
             this.renderProducts();
+            this.renderShoppingList();
+            this.updateProductChecks();
         }
     }
 
@@ -1030,7 +1155,7 @@ class ShoppingListApp {
         const newName = document.getElementById('editProductInput').value.trim();
 
         if (!newName) {
-            alert('Veuillez entrer un nom de produit');
+            this.showToast('Veuillez entrer un nom de produit');
             return;
         }
 
@@ -1039,13 +1164,21 @@ class ShoppingListApp {
         }
 
         const oldName = this.currentEditingProduct.name;
+        if (this.findProductByNormalizedName(newName, this.currentEditingProduct)) {
+            this.showToast('Un produit portant ce nom existe déjà.');
+            return;
+        }
         this.currentEditingProduct.name = newName;
 
-        // Update shopping list if the product was there
-        if (this.shoppingList[oldName]) {
+        if (this.hasShoppingListEntry(oldName)) {
             const data = this.shoppingList[oldName];
             delete this.shoppingList[oldName];
-            this.shoppingList[newName] = data;
+            if (this.hasShoppingListEntry(newName)) {
+                this.shoppingList[newName].quantity =
+                    (Number(this.shoppingList[newName].quantity) || 0) + (Number(data.quantity) || 1);
+            } else {
+                this.setShoppingListEntry(newName, data);
+            }
         }
 
         this.saveData();
@@ -1058,16 +1191,37 @@ class ShoppingListApp {
 
     // ==================== SHOPPING LIST MANAGEMENT ====================
 
+    hasShoppingListEntry(productName) {
+        return Object.prototype.hasOwnProperty.call(this.shoppingList, productName);
+    }
+
+    setShoppingListEntry(productName, data) {
+        Object.defineProperty(this.shoppingList, productName, {
+            value: data,
+            writable: true,
+            enumerable: true,
+            configurable: true
+        });
+    }
+
+    findProductByNormalizedName(name, excludedProduct = null) {
+        const normalizedName = this.normalizeProductName(name);
+        return this.categories.flatMap(category => category.products || [])
+            .find(product => product !== excludedProduct &&
+                this.normalizeProductName(product.name) === normalizedName);
+    }
+
     toggleProduct(productName, checked, categoryName) {
         if (checked) {
-            if (this.shoppingList[productName] === undefined) {
-                this.shoppingList[productName] = {
+            if (!this.hasShoppingListEntry(productName)) {
+                this.setShoppingListEntry(productName, {
                     quantity: 1,
                     source: 'manual',
                     category: categoryName || this.findCategoryName(productName) || 'Autres'
-                };
+                });
             } else {
-                this.shoppingList[productName].quantity += 1;
+                this.shoppingList[productName].quantity =
+                    (Number(this.shoppingList[productName].quantity) || 0) + 1;
             }
         } else {
             delete this.shoppingList[productName];
@@ -1079,14 +1233,15 @@ class ShoppingListApp {
 
     addToShoppingList(productName, quantity = 1, source = 'recipe') {
         const categoryName = this.findCategoryName(productName) || 'Autres';
-        if (this.shoppingList[productName]) {
-            this.shoppingList[productName].quantity += quantity;
+        if (this.hasShoppingListEntry(productName)) {
+            this.shoppingList[productName].quantity =
+                (Number(this.shoppingList[productName].quantity) || 0) + quantity;
         } else {
-            this.shoppingList[productName] = {
+            this.setShoppingListEntry(productName, {
                 quantity: quantity,
                 source: source,
                 category: categoryName
-            };
+            });
         }
         this.saveData();
         this.renderShoppingList();
@@ -1110,26 +1265,22 @@ class ShoppingListApp {
     }
 
     getShoppingListGroups() {
-        const grouped = {};
+        const grouped = new Map();
         Object.entries(this.shoppingList).forEach(([productName, data]) => {
             const categoryName = data.category || this.findCategoryName(productName) || 'Autres';
-            if (!grouped[categoryName]) grouped[categoryName] = [];
-            grouped[categoryName].push({ productName, data });
+            if (!grouped.has(categoryName)) grouped.set(categoryName, []);
+            grouped.get(categoryName).push({ productName, data });
         });
 
         const groups = [];
         this.categories.forEach(category => {
-            if (grouped[category.name]) {
-                groups.push({ category: category.name, items: grouped[category.name] });
-                delete grouped[category.name];
+            if (grouped.has(category.name)) {
+                groups.push({ category: category.name, items: grouped.get(category.name) });
+                grouped.delete(category.name);
             }
         });
-        if (grouped['Autres']) {
-            groups.push({ category: 'Autres', items: grouped['Autres'] });
-            delete grouped['Autres'];
-        }
-        Object.keys(grouped).sort().forEach(name => {
-            groups.push({ category: name, items: grouped[name] });
+        Array.from(grouped.keys()).sort().forEach(name => {
+            groups.push({ category: name, items: grouped.get(name) });
         });
         return groups;
     }
@@ -1178,6 +1329,7 @@ class ShoppingListApp {
                     decreaseBtn.type = 'button';
                     decreaseBtn.textContent = '−';
                     decreaseBtn.title = 'Réduire';
+                    decreaseBtn.setAttribute('aria-label', `Réduire la quantité de ${productName}`);
                     decreaseBtn.addEventListener('click', () => {
                         const currentQty = Number(this.shoppingList[productName].quantity) || 1;
                         if (currentQty > 1) {
@@ -1199,6 +1351,7 @@ class ShoppingListApp {
                     increaseBtn.type = 'button';
                     increaseBtn.textContent = '+';
                     increaseBtn.title = 'Ajouter';
+                    increaseBtn.setAttribute('aria-label', `Augmenter la quantité de ${productName}`);
                     increaseBtn.addEventListener('click', () => {
                         const currentQty = Number(this.shoppingList[productName].quantity) || 1;
                         this.shoppingList[productName].quantity = currentQty + 1;
@@ -1215,6 +1368,7 @@ class ShoppingListApp {
                     removeBtn.className = 'item-remove';
                     removeBtn.innerHTML = '<i class="fas fa-times"></i>';
                     removeBtn.title = 'Supprimer';
+                    removeBtn.setAttribute('aria-label', `Supprimer ${productName} de la liste`);
                     removeBtn.addEventListener('click', () => {
                         this.removeFromShoppingList(productName);
                     });
@@ -1229,7 +1383,7 @@ class ShoppingListApp {
     }
 
     removeFromShoppingList(productName) {
-        if (this.shoppingList[productName] !== undefined) {
+        if (this.hasShoppingListEntry(productName)) {
             delete this.shoppingList[productName];
             this.saveData();
             this.renderShoppingList();
@@ -1240,7 +1394,7 @@ class ShoppingListApp {
     updateProductChecks() {
         document.querySelectorAll('.product-item input[type="checkbox"]').forEach(checkbox => {
             const productName = checkbox.dataset.productName || checkbox.nextElementSibling?.textContent;
-            checkbox.checked = this.shoppingList[productName] !== undefined;
+            checkbox.checked = this.hasShoppingListEntry(productName);
         });
     }
 
@@ -1283,6 +1437,7 @@ class ShoppingListApp {
             deleteBtn.className = 'recipe-delete';
             deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
             deleteBtn.title = 'Supprimer cette recette';
+            deleteBtn.setAttribute('aria-label', `Supprimer la recette ${recipe.name}`);
             deleteBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.deleteRecipe(recipe);
@@ -1304,7 +1459,7 @@ class ShoppingListApp {
         const name = nameInput.value.trim();
 
         if (!name) {
-            alert('Veuillez entrer un nom de recette');
+            this.showToast('Veuillez entrer un nom de recette');
             return;
         }
 
@@ -1321,7 +1476,7 @@ class ShoppingListApp {
         });
 
         if (ingredients.length === 0) {
-            alert('Veuillez ajouter au moins un ingrédient');
+            this.showToast('Veuillez ajouter au moins un ingrédient');
             return;
         }
 
@@ -1361,6 +1516,7 @@ class ShoppingListApp {
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.id = `ingredient-${recipe.id}-${i}`;
+            checkbox.dataset.ingredientIndex = String(i);
             checkbox.addEventListener('change', (e) => {
                 if (e.target.checked) {
                     if (!this.recipeIngredientsToAdd.some(i => i.name === ingredient.name)) {
@@ -1441,12 +1597,24 @@ class ShoppingListApp {
 
     saveCategoryEdit() {
         const newName = document.getElementById('editCategoryInput').value.trim();
-        if (!newName) { alert('Veuillez entrer un nom de catégorie'); return; }
+        if (!newName) { this.showToast('Veuillez entrer un nom de catégorie'); return; }
         if (this.currentEditingCategoryIndex === null) return;
-        this.categories[this.currentEditingCategoryIndex].name = newName;
+        const category = this.categories[this.currentEditingCategoryIndex];
+        const oldName = category.name;
+        if (this.categories.some(item => item !== category &&
+            this.normalizeProductName(item.name) === this.normalizeProductName(newName))) {
+            this.showToast('Une catégorie portant ce nom existe déjà.');
+            return;
+        }
+        category.name = newName;
+        Object.values(this.shoppingList).forEach(item => {
+            if (item.category === oldName) item.category = newName;
+        });
         this.saveData();
         this.renderCategories();
         this.renderProducts();
+        this.renderProductsCategorySelect();
+        this.renderShoppingList();
         this.closeModal(document.getElementById('editCategoryModal'));
         this.currentEditingCategoryIndex = null;
     }
@@ -1454,12 +1622,37 @@ class ShoppingListApp {
     deleteCategoryConfirmed() {
         if (this.currentEditingCategoryIndex === null) return;
         const idx = this.currentEditingCategoryIndex;
+        if (this.categories.length <= 1) {
+            this.showToast('Conservez au moins une catégorie.');
+            this.closeModal(document.getElementById('editCategoryModal'));
+            this.currentEditingCategoryIndex = null;
+            return;
+        }
         if (confirm(`Supprimer la catégorie "${this.categories[idx].name}" ?`)) {
-            this.categories.splice(idx, 1);
-            if (this.currentCategory >= this.categories.length) this.currentCategory = Math.max(0, this.categories.length - 1);
+            const selectedCategoryId = this.categories[this.currentCategory]?.id;
+            const [removedCategory] = this.categories.splice(idx, 1);
+            const fallbackCategory = this.categories.find(category => category.id === 'autres') || this.categories[0];
+            const existingNames = new Set(fallbackCategory.products.map(product =>
+                this.normalizeProductName(product.name)
+            ));
+            removedCategory.products.forEach(product => {
+                if (!existingNames.has(this.normalizeProductName(product.name))) {
+                    fallbackCategory.products.push(product);
+                    existingNames.add(this.normalizeProductName(product.name));
+                }
+            });
+            Object.values(this.shoppingList).forEach(item => {
+                if (item.category === removedCategory.name) item.category = fallbackCategory.name;
+            });
+            this.currentCategory = selectedCategoryId
+                ? this.categories.findIndex(category => category.id === selectedCategoryId)
+                : -1;
+            if (this.currentCategory < 0 && this.categories.length > 0) this.currentCategory = 0;
             this.saveData();
             this.renderCategories();
             this.renderProducts();
+            this.renderProductsCategorySelect();
+            this.renderShoppingList();
         }
         this.closeModal(document.getElementById('editCategoryModal'));
         this.currentEditingCategoryIndex = null;
@@ -1487,6 +1680,7 @@ class ShoppingListApp {
             const removeBtn = document.createElement('button');
             removeBtn.type = 'button';
             removeBtn.innerHTML = '<i class="fas fa-times"></i>';
+            removeBtn.setAttribute('aria-label', 'Supprimer cet ingrédient');
             removeBtn.addEventListener('click', () => row.remove());
 
             row.appendChild(nameInput);
@@ -1516,6 +1710,7 @@ class ShoppingListApp {
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.innerHTML = '<i class="fas fa-times"></i>';
+        removeBtn.setAttribute('aria-label', 'Supprimer cet ingrédient');
         removeBtn.addEventListener('click', () => row.remove());
 
         row.appendChild(nameInput);
@@ -1569,6 +1764,7 @@ class ShoppingListApp {
         const removeBtn = document.createElement('button');
         removeBtn.innerHTML = '<i class="fas fa-times"></i>';
         removeBtn.type = 'button';
+        removeBtn.setAttribute('aria-label', 'Supprimer cet ingrédient');
         removeBtn.addEventListener('click', () => {
             row.remove();
         });
@@ -1583,17 +1779,47 @@ class ShoppingListApp {
 
     // ==================== UTILITY FUNCTIONS ====================
 
-    handleTabClick(e) {
-        const tabName = e.target.dataset.tab;
+    showToast(message, type = 'error') {
+        let toast = document.getElementById('appToast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'appToast';
+            document.body.appendChild(toast);
+        }
 
-        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        window.clearTimeout(this.toastTimeout);
+        toast.className = `app-toast app-toast--${type}`;
+        toast.setAttribute('role', type === 'success' ? 'status' : 'alert');
+        toast.setAttribute('aria-live', type === 'success' ? 'polite' : 'assertive');
+        toast.setAttribute('aria-atomic', 'true');
+        toast.setAttribute('aria-hidden', 'false');
+        toast.textContent = message;
+        window.requestAnimationFrame(() => toast.classList.add('is-visible'));
+
+        this.toastTimeout = window.setTimeout(() => {
+            toast.classList.remove('is-visible');
+            toast.setAttribute('aria-hidden', 'true');
+            this.toastTimeout = window.setTimeout(() => {
+                if (!toast.classList.contains('is-visible')) toast.textContent = '';
+            }, 200);
+        }, 4000);
+    }
+
+    handleTabClick(e) {
+        const tabBtn = e.target.closest('.tab-btn');
+        if (!tabBtn) return;
+        const tabName = tabBtn.dataset.tab;
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+            btn.setAttribute('aria-selected', 'false');
+        });
         document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
 
-        e.target.classList.add('active');
+        tabBtn.classList.add('active');
+        tabBtn.setAttribute('aria-selected', 'true');
 
         const content = document.getElementById(`${tabName}-tab`);
-        if (content) content.classList.add('active');
-
         if (content) content.classList.add('active');
         this.updateProductsToolbarVisibility(tabName);
         this.renderProductsCategorySelect();
@@ -1604,37 +1830,61 @@ class ShoppingListApp {
         }
     }
 
-    exportShoppingList() {
+    getShoppingListText() {
         const items = Object.entries(this.shoppingList)
             .map(([name, data]) => `${name} (${data.quantity})`)
             .join('\n');
 
-        const text = `Liste de courses:\n\n${items || 'Aucun produit'}`;
-        
-        navigator.clipboard.writeText(text).then(() => {
-            const btn = document.getElementById('exportBtn');
-            const originalText = btn.textContent;
-            btn.textContent = '✓ Copié !';
-            setTimeout(() => {
-                btn.textContent = originalText;
-            }, 2000);
-        });
+        return `Liste de courses:\n\n${items || 'Aucun produit'}`;
     }
 
-    shareShoppingList() {
-        const items = Object.entries(this.shoppingList)
-            .map(([name, data]) => `${name} (${data.quantity})`)
-            .join('\n');
+    copyTextFallback(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        try {
+            textarea.select();
+            return document.execCommand('copy');
+        } finally {
+            textarea.remove();
+        }
+    }
 
-        const text = `Liste de courses:\n\n${items || 'Aucun produit'}`;
+    async exportShoppingList() {
+        const text = this.getShoppingListText();
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                } catch (error) {
+                    if (!this.copyTextFallback(text)) throw error;
+                }
+            } else if (!this.copyTextFallback(text)) {
+                throw new Error('Copie indisponible dans ce navigateur');
+            }
+            this.showToast('Liste copiée dans le presse-papiers.', 'success');
+        } catch (error) {
+            console.error('Échec de la copie de la liste', error);
+            this.showToast('Impossible de copier la liste. Vérifiez les autorisations du navigateur.');
+        }
+    }
 
+    async shareShoppingList() {
+        const text = this.getShoppingListText();
         if (navigator.share) {
-            navigator.share({
-                title: 'Liste de courses',
-                text: text
-            });
+            try {
+                await navigator.share({ title: 'Liste de courses', text });
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error('Échec du partage de la liste', error);
+                    this.showToast('Impossible de partager la liste.');
+                }
+            }
         } else {
-            this.exportShoppingList();
+            await this.exportShoppingList();
         }
     }
 }

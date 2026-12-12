@@ -59,7 +59,6 @@
   window.addEventListener('unhandledrejection', (event) => {
     showFirebaseError('Unhandled promise rejection: ' + (event.reason && event.reason.message ? event.reason.message : event.reason));
   });
-  console.log('firebase-sync.js loaded', window.firebaseConfig);
   if (!window.firebaseConfig) {
     showFirebaseError('Firebase config not found. Copy firebase-config.example.js to firebase-config.js and fill values from a Firebase Web app.');
     return;
@@ -84,6 +83,9 @@
   let errorTimeoutId = null;
   let isSyncing = false;
   let lastSyncTime = 0;
+  let pendingCloudSave = null;
+  let cloudSaveTimerId = null;
+  let isSavingToCloud = false;
 
   // ==================== UI UPDATES ====================
 
@@ -124,10 +126,7 @@
   function normalizeData(data) {
     if (data === null || typeof data !== 'object') return data;
     if (Array.isArray(data)) return data.map(normalizeData);
-    return Object.keys(data).sort().reduce((result, key) => {
-      result[key] = normalizeData(data[key]);
-      return result;
-    }, {});
+    return Object.fromEntries(Object.keys(data).sort().map(key => [key, normalizeData(data[key])]));
   }
   // ==================== SYNC OPERATIONS ====================
 
@@ -140,7 +139,7 @@
         isSyncing = false;
         return;
       }
-      const timestamp = Date.now();
+      const timestamp = Math.max(Date.now(), getLocalLastUpdated() + 1);
       saveLocalTimestamp(timestamp);
       await docRef.set({
         categories: localData.categories || [],
@@ -287,35 +286,54 @@
     isSyncing = false;
   }
 
-  async function syncSaveToCloud(event) {
+  function syncSaveToCloud(event) {
     const user = auth.currentUser;
-    if (!user || isSyncing) return;
-    
+    if (!user) return;
+
     const payload = event.detail && event.detail.payload;
     const lastUpdated = event.detail && event.detail.lastUpdated;
     if (!payload || !lastUpdated) return;
-    
-    // Throttle rapid updates to avoid excessive writes
-    if (lastUpdated < lastSyncTime + 500) return;
-    
+
+    pendingCloudSave = { payload, lastUpdated, userId: user.uid };
+    if (cloudSaveTimerId) clearTimeout(cloudSaveTimerId);
+    cloudSaveTimerId = setTimeout(() => {
+      cloudSaveTimerId = null;
+      void flushPendingCloudSave();
+    }, 300);
+  }
+
+  async function flushPendingCloudSave() {
+    if (isSavingToCloud || !pendingCloudSave) return;
+    const pendingSave = pendingCloudSave;
+    pendingCloudSave = null;
+    const user = auth.currentUser;
+    if (!user || user.uid !== pendingSave.userId) return;
+
+    isSavingToCloud = true;
     try {
       const docRef = getUserDocRef(user);
       if (!docRef) return;
       await docRef.set({
-        categories: payload.categories || [],
-        recipes: payload.recipes || [],
-        shoppingList: payload.shoppingList || {},
-        lastUpdated,
+        categories: pendingSave.payload.categories || [],
+        recipes: pendingSave.payload.recipes || [],
+        shoppingList: pendingSave.payload.shoppingList || {},
+        lastUpdated: pendingSave.lastUpdated,
         syncedAt: firebase.firestore.FieldValue.serverTimestamp()
       });
-      lastSyncTime = lastUpdated;
-      console.log('Sync pushed to Firestore', { user: getUserDocId(user), lastUpdated });
+      lastSyncTime = Math.max(lastSyncTime, pendingSave.lastUpdated);
+      console.log('Sync pushed to Firestore', {
+        user: getUserDocId(user),
+        lastUpdated: pendingSave.lastUpdated
+      });
     } catch (err) {
       console.error('Error syncing to Firestore', err);
       if (err && err.code === 'permission-denied') {
         const projectId = (window.firebaseConfig && window.firebaseConfig.projectId) || 'inconnu';
         showFirebaseError(`Synchronisation impossible : les règles Firestore bloquent l'écriture sur la liste partagée. Projet utilisé : ${projectId}. Vérifiez que les règles sont publiées sur ce projet et que vous êtes connecté.`);
       }
+    } finally {
+      isSavingToCloud = false;
+      if (pendingCloudSave) void flushPendingCloudSave();
     }
   }
 
@@ -351,11 +369,7 @@
     const passwordInput = document.getElementById('passwordInput');
 
     if (authBtn) {
-      const handleAuthBtnClick = (event) => {
-        if (event && event.type === 'touchstart') {
-          event.preventDefault();
-          event.stopPropagation();
-        }
+      const handleAuthBtnClick = () => {
         const user = auth.currentUser;
         if (user) {
           if (confirm('Déconnexion ?')) {
@@ -365,12 +379,10 @@
           }
           return;
         }
-        console.log('Opening auth modal', event && event.type);
+        console.log('Opening auth modal');
         openAuthModal();
       };
       authBtn.addEventListener('click', handleAuthBtnClick);
-      authBtn.addEventListener('touchstart', handleAuthBtnClick, { passive: false });
-      authBtn.addEventListener('pointerdown', handleAuthBtnClick, { passive: false });
     }
 
     if (authModal) {

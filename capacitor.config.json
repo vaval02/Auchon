@@ -11,7 +11,7 @@
     "limitsNavigationsToAppBoundDomains": true
   },
   "android": {
-    "allowMixedContent": true,
-    "webContentsDebuggingEnabled": true
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
   }
 }
