@@ -21,11 +21,9 @@ class ShoppingListApp {
         const defaultCategories = this.getDefaultCategories();
         if (savedData) {
             const data = JSON.parse(savedData);
-            if (!Array.isArray(data.categories) || data.categories.length < defaultCategories.length) {
-                this.categories = defaultCategories;
-            } else {
-                this.categories = this.mergeSavedCategories(data.categories);
-            }
+            this.categories = Array.isArray(data.categories)
+                ? this.mergeSavedCategories(data.categories)
+                : defaultCategories;
             this.recipes = Array.isArray(data.recipes) ? data.recipes : this.getDefaultRecipes();
             this.shoppingList = data.shoppingList || {};
         } else {
@@ -33,6 +31,7 @@ class ShoppingListApp {
             this.recipes = this.getDefaultRecipes();
             this.shoppingList = {};
         }
+        this.migrateDefaultIngredients();
     }
 
     getDefaultCategories() {
@@ -58,7 +57,8 @@ class ShoppingListApp {
                     { id: 9, name: 'Tomates' },
                     { id: 10, name: 'Oignons' },
                     { id: 11, name: 'Ail' },
-                    { id: 12, name: 'Brocoli' }
+                    { id: 12, name: 'Brocoli' },
+                    { id: 41, name: 'Pommes de terre' }
                 ]
             },
             {
@@ -93,7 +93,8 @@ class ShoppingListApp {
                     { id: 26, name: 'Farine' },
                     { id: 27, name: 'Sucre' },
                     { id: 28, name: 'Sel' },
-                    { id: 29, name: 'Huile d\'olive' }
+                    { id: 29, name: 'Huile d\'olive' },
+                    { id: 42, name: 'Chocolat' }
                 ]
             },
             {
@@ -130,24 +131,52 @@ class ShoppingListApp {
 
     mergeSavedCategories(savedCategories) {
         const defaultCategories = this.getDefaultCategories();
-        const defaultIds = new Set(defaultCategories.map(category => category.id));
-        const savedMap = new Map(savedCategories.map(category => [category.id, category]));
-
-        const merged = defaultCategories.map(defaultCategory => {
-            return savedMap.has(defaultCategory.id) ? savedMap.get(defaultCategory.id) : defaultCategory;
-        });
+        const merged = [];
+        const seenIds = new Set();
 
         savedCategories.forEach(category => {
-            if (!defaultIds.has(category.id)) {
-                merged.push(category);
+            if (!category || !category.id || seenIds.has(category.id)) return;
+            merged.push(category);
+            seenIds.add(category.id);
+        });
+
+        defaultCategories.forEach(category => {
+            if (!seenIds.has(category.id)) merged.push(category);
+        });
+
+        return merged;
+    }
+
+    migrateDefaultIngredients() {
+        const migrationKey = 'shoppingListIngredientCatalogVersion';
+        if (Number(localStorage.getItem(migrationKey)) >= 1) return;
+
+        const defaultCategories = this.getDefaultCategories();
+        const additions = [
+            { categoryId: 'fruits-legumes', name: 'Pommes de terre' },
+            { categoryId: 'epicerie', name: 'Chocolat' }
+        ];
+        let changed = false;
+
+        additions.forEach(addition => {
+            const defaultCategory = defaultCategories.find(category => category.id === addition.categoryId);
+            const product = defaultCategory.products.find(item => item.name === addition.name);
+            const alreadyExists = this.categories.some(category =>
+                (category.products || []).some(item =>
+                    this.normalizeProductName(item.name) === this.normalizeProductName(addition.name)
+                )
+            );
+            const category = this.categories.find(item => item.id === addition.categoryId);
+
+            if (!alreadyExists && category && product) {
+                category.products = Array.isArray(category.products) ? category.products : [];
+                category.products.push({ ...product, id: this.getNextProductId() });
+                changed = true;
             }
         });
 
-        if (merged.length < defaultCategories.length) {
-            return defaultCategories;
-        }
-
-        return merged;
+        if (changed) this.saveData();
+        localStorage.setItem(migrationKey, '1');
     }
 
     getDefaultRecipes() {
@@ -361,6 +390,7 @@ class ShoppingListApp {
         const searchInput = document.getElementById('productSearchInput');
         const searchBtn = document.getElementById('productSearchBtn');
         const clearSearchBtn = document.getElementById('productSearchClearBtn');
+        const createIngredientBtn = document.getElementById('confirmCreateIngredientBtn');
 
         if (searchInput) {
             searchInput.addEventListener('input', () => this.renderProducts());
@@ -380,6 +410,10 @@ class ShoppingListApp {
                 }
                 this.renderProducts();
             });
+        }
+
+        if (createIngredientBtn) {
+            createIngredientBtn.addEventListener('click', () => this.createIngredient());
         }
 
 
@@ -452,6 +486,28 @@ class ShoppingListApp {
             const actions = document.createElement('div');
             actions.className = 'category-actions';
 
+            const moveUpBtn = document.createElement('button');
+            moveUpBtn.type = 'button';
+            moveUpBtn.innerHTML = '<i class="fas fa-arrow-up"></i>';
+            moveUpBtn.title = 'Monter la catégorie';
+            moveUpBtn.setAttribute('aria-label', `Monter ${category.name}`);
+            moveUpBtn.disabled = index === 0;
+            moveUpBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.moveCategory(index, -1);
+            });
+
+            const moveDownBtn = document.createElement('button');
+            moveDownBtn.type = 'button';
+            moveDownBtn.innerHTML = '<i class="fas fa-arrow-down"></i>';
+            moveDownBtn.title = 'Descendre la catégorie';
+            moveDownBtn.setAttribute('aria-label', `Descendre ${category.name}`);
+            moveDownBtn.disabled = index === this.categories.length - 1;
+            moveDownBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.moveCategory(index, 1);
+            });
+
             const editBtn = document.createElement('button');
             editBtn.className = 'category-edit';
             editBtn.innerHTML = '<i class="fas fa-pen"></i>';
@@ -470,6 +526,8 @@ class ShoppingListApp {
                 this.handleAddProductToCategory(index);
             });
 
+            actions.appendChild(moveUpBtn);
+            actions.appendChild(moveDownBtn);
             actions.appendChild(editBtn);
             actions.appendChild(addProductBtn);
 
@@ -480,6 +538,21 @@ class ShoppingListApp {
             row.appendChild(actions);
             list.appendChild(row);
         });
+    }
+
+    moveCategory(index, offset) {
+        const targetIndex = index + offset;
+        if (index < 0 || targetIndex < 0 || targetIndex >= this.categories.length) return;
+
+        const selectedCategory = this.categories[this.currentCategory];
+        [this.categories[index], this.categories[targetIndex]] = [this.categories[targetIndex], this.categories[index]];
+        if (selectedCategory) this.currentCategory = this.categories.indexOf(selectedCategory);
+
+        this.saveData();
+        this.renderCategories();
+        this.renderProductsCategorySelect();
+        this.renderProducts();
+        this.renderShoppingList();
     }
 
     handleCategoryClick(btn) {
@@ -567,32 +640,159 @@ class ShoppingListApp {
 
     // ==================== PRODUCT MANAGEMENT ====================
 
+    normalizeProductName(value) {
+        return String(value || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, ' ')
+            .trim();
+    }
+
+    getEditDistance(first, second) {
+        const previousRow = Array.from({ length: second.length + 1 }, (_, index) => index);
+
+        for (let row = 1; row <= first.length; row++) {
+            let diagonal = previousRow[0];
+            previousRow[0] = row;
+            for (let column = 1; column <= second.length; column++) {
+                const above = previousRow[column];
+                previousRow[column] = Math.min(
+                    previousRow[column] + 1,
+                    previousRow[column - 1] + 1,
+                    diagonal + (first[row - 1] === second[column - 1] ? 0 : 1)
+                );
+                diagonal = above;
+            }
+        }
+
+        return previousRow[second.length];
+    }
+
+    getFuzzyProductMatches(searchQuery) {
+        const query = this.normalizeProductName(String(searchQuery).slice(0, 100));
+        if (!query) return [];
+
+        const maxDistance = query.length <= 2
+            ? 0
+            : query.length <= 4
+                ? 1
+                : query.length <= 10
+                    ? 2
+                    : Math.min(3, Math.ceil(query.length * 0.2));
+        const matches = [];
+
+        this.categories.forEach(category => {
+            (category.products || []).forEach(product => {
+                const name = this.normalizeProductName(product.name);
+                let score;
+
+                if (name === query) {
+                    score = 0;
+                } else if (name.startsWith(query)) {
+                    score = 0.1 + (name.length - query.length) / 1000;
+                } else if (name.includes(query)) {
+                    score = 0.2 + name.indexOf(query) / 1000;
+                } else {
+                    const candidates = query.includes(' ') ? [name] : [name, ...name.split(' ')];
+                    const distance = Math.min(...candidates.map(candidate => this.getEditDistance(query, candidate)));
+                    if (distance > maxDistance) return;
+                    score = 1 + distance + Math.abs(query.length - name.length) / 1000;
+                }
+
+                matches.push({ product, categoryName: category.name, score });
+            });
+        });
+
+        return matches.sort((first, second) => first.score - second.score);
+    }
+
+    openCreateIngredientModal(name) {
+        const normalizedName = this.normalizeProductName(name);
+        if (!normalizedName || this.getFuzzyProductMatches(name).length > 0) return;
+
+        this.pendingIngredientName = String(name).trim().slice(0, 100);
+        document.getElementById('createIngredientName').textContent = this.pendingIngredientName;
+
+        const categorySelect = document.getElementById('createIngredientCategory');
+        categorySelect.innerHTML = '';
+        categorySelect.hidden = this.categories.length === 0;
+        this.categories.forEach(category => {
+            const option = document.createElement('option');
+            option.value = category.id;
+            option.textContent = category.name;
+            categorySelect.appendChild(option);
+        });
+
+        document.getElementById('createIngredientNoCategory').hidden = this.categories.length > 0;
+        const createButton = document.getElementById('confirmCreateIngredientBtn');
+        createButton.disabled = this.categories.length === 0;
+        this.openModal('createIngredientModal');
+    }
+
+    createIngredient() {
+        const name = String(this.pendingIngredientName || '').trim().slice(0, 100);
+        const categorySelect = document.getElementById('createIngredientCategory');
+        const category = this.categories.find(item => item.id === categorySelect.value);
+        if (!name || !category) {
+            alert('Choisissez une catégorie pour créer cet ingrédient.');
+            return;
+        }
+
+        const normalizedName = this.normalizeProductName(name);
+        const existingProduct = this.categories
+            .flatMap(item => (item.products || []).map(product => ({ product, categoryName: item.name })))
+            .find(item => this.normalizeProductName(item.product.name) === normalizedName);
+        if (existingProduct) {
+            this.closeModal(document.getElementById('createIngredientModal'));
+            this.addToShoppingList(existingProduct.product.name, 1, 'manual');
+            this.renderProducts();
+            return;
+        }
+
+        const closeMatch = this.getFuzzyProductMatches(name)[0];
+        if (closeMatch) {
+            alert(`Un ingrédient proche existe déjà : ${closeMatch.product.name}.`);
+            this.closeModal(document.getElementById('createIngredientModal'));
+            this.renderProducts();
+            return;
+        }
+
+        const product = { id: this.getNextProductId(), name };
+        category.products = Array.isArray(category.products) ? category.products : [];
+        category.products.push(product);
+
+        this.closeModal(document.getElementById('createIngredientModal'));
+        this.addToShoppingList(name, 1, 'manual');
+        this.renderProducts();
+    }
+
     renderProducts() {
         const list = document.getElementById('productsList');
         const toc = document.getElementById('productsToc');
         list.innerHTML = '';
         if (toc) toc.innerHTML = '';
 
-        const searchQuery = document.getElementById('productSearchInput')?.value.trim().toLowerCase();
+        const searchQuery = document.getElementById('productSearchInput')?.value.trim().slice(0, 100);
         const titleEl = document.getElementById('categoryTitle');
 
         if (searchQuery) {
             if (titleEl) titleEl.textContent = `Résultats pour « ${searchQuery} »`;
 
-            const matches = [];
-            this.categories.forEach(category => {
-                category.products.forEach(product => {
-                    if (product.name.toLowerCase().includes(searchQuery)) {
-                        matches.push({ product, categoryName: category.name });
-                    }
-                });
-            });
+            const matches = this.getFuzzyProductMatches(searchQuery);
 
             if (matches.length === 0) {
                 const noResult = document.createElement('div');
                 noResult.className = 'empty-state';
-                noResult.textContent = `Aucun produit trouvé pour « ${searchQuery} »`;
+                noResult.textContent = `Aucun ingrédient proche trouvé pour « ${searchQuery} »`;
                 list.appendChild(noResult);
+
+                const createButton = document.createElement('button');
+                createButton.type = 'button';
+                createButton.className = 'ingredient-create-btn';
+                createButton.textContent = `Créer « ${searchQuery} »`;
+                createButton.addEventListener('click', () => this.openCreateIngredientModal(searchQuery));
+                list.appendChild(createButton);
                 return;
             }
 

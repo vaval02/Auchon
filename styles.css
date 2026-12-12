@@ -196,6 +196,16 @@ html, body {
     opacity: 0.85;
 }
 
+.category-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.35;
+}
+
+.category-actions button:not(:disabled) {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+}
+
 /* Main Content */
 .main-content {
     flex: 1;
@@ -573,6 +583,24 @@ body:not(.products-active) .sidebar {
     align-items: center;
     gap: 1rem;
     transition: all 0.2s;
+}
+
+.ingredient-create-btn {
+    width: 100%;
+    padding: 1rem;
+    border: 1px dashed var(--primary);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--primary);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+}
+
+.ingredient-create-btn:hover {
+    background: var(--primary-light);
+    color: white;
 }
 
 .product-item:hover {

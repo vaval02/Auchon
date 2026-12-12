@@ -55,7 +55,7 @@
                 <section id="products-tab" class="tab-content active">
                     <div class="products-header"></div>
                     <div class="search-bar">
-                        <input id="productSearchInput" type="search" placeholder="..." class="input-field search-input">
+                        <input id="productSearchInput" type="search" maxlength="100" placeholder="Rechercher un ingrédient..." class="input-field search-input">
                         <div class="search-actions">
                             <button id="productSearchBtn" class="btn-secondary search-btn" title="Rechercher"><i class="fas fa-search"></i></button>
                             <button id="productSearchClearBtn" class="btn-secondary search-clear-btn" title="Effacer la recherche"><i class="fas fa-times"></i></button>
@@ -139,6 +139,25 @@
             <div class="modal-footer">
                 <button class="btn-secondary modal-close">Annuler</button>
                 <button id="confirmProductBtn" class="btn-primary">Ajouter</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Ingredient Modal -->
+    <div id="createIngredientModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Créer un ingrédient</h3>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Créer « <strong id="createIngredientName"></strong> » dans la catégorie :</p>
+                <select id="createIngredientCategory" class="input-field" aria-label="Catégorie de l'ingrédient"></select>
+                <p id="createIngredientNoCategory" class="empty-state" hidden>Aucune catégorie disponible. Ajoutez d'abord une catégorie.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary modal-close">Annuler</button>
+                <button id="confirmCreateIngredientBtn" class="btn-primary">Créer et ajouter à la liste</button>
             </div>
         </div>
     </div>

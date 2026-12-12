@@ -23,6 +23,9 @@ Une application web minimaliste et intuitive pour gérer votre liste de courses 
 - Cochez les produits pour les ajouter à votre liste
 - Modifiez, ajoutez ou supprimez des produits
 - Mise à jour instantanée de la liste de courses
+- La recherche tolère les fautes de frappe et les accents, et classe les résultats par pertinence
+- Si aucun résultat proche n'existe, créez un ingrédient en lui choisissant une catégorie
+- Réorganisez les catégories avec les flèches monter/descendre; leur ordre est conservé et synchronisé
 
 ### 📖 Gestion des Recettes
 - **3 recettes pré-définies** :
