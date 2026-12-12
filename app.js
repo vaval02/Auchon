@@ -3,6 +3,7 @@
 class ShoppingListApp {
     constructor() {
         this.currentCategory = -1;
+        this.reorderingProductCategoryId = null;
         this.shoppingList = {};
         this.currentRecipeForDetails = null;
         this.recipeIngredientsToAdd = [];
@@ -654,6 +655,24 @@ class ShoppingListApp {
         this.renderShoppingList();
     }
 
+    moveProduct(categoryIndex, productIndex, offset) {
+        const category = this.categories[categoryIndex];
+        if (!category || !Array.isArray(category.products)) return;
+
+        const targetIndex = productIndex + offset;
+        if (productIndex < 0 || targetIndex < 0 || targetIndex >= category.products.length) return;
+
+        const productsTab = document.getElementById('products-tab');
+        const scrollTop = productsTab ? productsTab.scrollTop : 0;
+        [category.products[productIndex], category.products[targetIndex]] = [
+            category.products[targetIndex],
+            category.products[productIndex]
+        ];
+        this.saveData();
+        this.renderProducts();
+        if (productsTab) productsTab.scrollTop = scrollTop;
+    }
+
     handleCategoryClick(btn) {
         this.currentCategory = parseInt(btn.dataset.index);
         document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('active'));
@@ -998,8 +1017,27 @@ class ShoppingListApp {
                 this.handleAddProductToCategory(index);
             });
 
+            const reorderProductsBtn = document.createElement('button');
+            const isReorderingProducts = this.reorderingProductCategoryId === category.id;
+            reorderProductsBtn.type = 'button';
+            reorderProductsBtn.className = 'category-section-action-btn category-section-reorder-btn';
+            reorderProductsBtn.innerHTML = `<i class="fas ${isReorderingProducts ? 'fa-check' : 'fa-up-down'}"></i>`;
+            reorderProductsBtn.title = isReorderingProducts ? 'Terminer le réordonnancement' : 'Réordonner les ingrédients';
+            reorderProductsBtn.setAttribute(
+                'aria-label',
+                isReorderingProducts ? `Terminer le réordonnancement de ${category.name}` : `Réordonner les ingrédients de ${category.name}`
+            );
+            reorderProductsBtn.setAttribute('aria-pressed', String(isReorderingProducts));
+            reorderProductsBtn.disabled = category.products.length < 2;
+            reorderProductsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.reorderingProductCategoryId = isReorderingProducts ? null : category.id;
+                this.renderProducts();
+            });
+
             headingActions.appendChild(editBtn);
             headingActions.appendChild(addProductSectionBtn);
+            headingActions.appendChild(reorderProductsBtn);
 
             headingRow.appendChild(heading);
             headingRow.appendChild(headingActions);
@@ -1014,7 +1052,7 @@ class ShoppingListApp {
                 const grid = document.createElement('div');
                 grid.className = 'category-product-grid';
 
-                category.products.forEach(product => {
+                category.products.forEach((product, productIndex) => {
                     const item = document.createElement('div');
                     item.className = 'product-item';
 
@@ -1058,8 +1096,34 @@ class ShoppingListApp {
 
                     item.appendChild(checkbox);
                     item.appendChild(label);
-                    item.appendChild(editBtn);
-                    item.appendChild(deleteBtn);
+                    if (isReorderingProducts) {
+                        item.classList.add('is-reordering');
+                        const orderActions = document.createElement('div');
+                        orderActions.className = 'product-order-actions';
+
+                        const moveUpBtn = document.createElement('button');
+                        moveUpBtn.type = 'button';
+                        moveUpBtn.className = 'product-order-btn';
+                        moveUpBtn.innerHTML = '<i class="fas fa-arrow-up"></i>';
+                        moveUpBtn.disabled = productIndex === 0;
+                        moveUpBtn.setAttribute('aria-label', `Monter ${product.name} dans ${category.name}`);
+                        moveUpBtn.addEventListener('click', () => this.moveProduct(index, productIndex, -1));
+
+                        const moveDownBtn = document.createElement('button');
+                        moveDownBtn.type = 'button';
+                        moveDownBtn.className = 'product-order-btn';
+                        moveDownBtn.innerHTML = '<i class="fas fa-arrow-down"></i>';
+                        moveDownBtn.disabled = productIndex === category.products.length - 1;
+                        moveDownBtn.setAttribute('aria-label', `Descendre ${product.name} dans ${category.name}`);
+                        moveDownBtn.addEventListener('click', () => this.moveProduct(index, productIndex, 1));
+
+                        orderActions.appendChild(moveUpBtn);
+                        orderActions.appendChild(moveDownBtn);
+                        item.appendChild(orderActions);
+                    } else {
+                        item.appendChild(editBtn);
+                        item.appendChild(deleteBtn);
+                    }
                     grid.appendChild(item);
                 });
 
@@ -1412,6 +1476,7 @@ class ShoppingListApp {
             title.textContent = recipe.name;
 
             const ingredientsText = document.createElement('p');
+            ingredientsText.className = 'recipe-meta';
             ingredientsText.textContent = `${recipe.ingredients.length} ingrédients`;
 
             const actions = document.createElement('div');
@@ -1835,7 +1900,7 @@ class ShoppingListApp {
             .map(([name, data]) => `${name} (${data.quantity})`)
             .join('\n');
 
-        return `Liste de courses:\n\n${items || 'Aucun produit'}`;
+        return `Auchon — Liste de courses:\n\n${items || 'Aucun produit'}`;
     }
 
     copyTextFallback(text) {
@@ -1876,7 +1941,7 @@ class ShoppingListApp {
         const text = this.getShoppingListText();
         if (navigator.share) {
             try {
-                await navigator.share({ title: 'Liste de courses', text });
+                await navigator.share({ title: 'Auchon', text });
             } catch (error) {
                 if (error.name !== 'AbortError') {
                     console.error('Échec du partage de la liste', error);

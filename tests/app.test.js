@@ -120,6 +120,33 @@ for (const file of appFiles) {
         assert.equal(app.currentCategory, 2);
     });
 
+    test(`${file}: l’ordre des ingrédients est sauvegardé et les bornes sont respectées`, () => {
+        const { app, context, storedValues } = createApp(file);
+        app.categories = app.getDefaultCategories();
+        const products = app.categories[0].products;
+        const originalNames = Array.from(products, product => product.name);
+        const productsTab = { scrollTop: 120 };
+        context.document.getElementById = id => id === 'products-tab' ? productsTab : null;
+        app.renderProducts = () => {};
+
+        app.moveProduct(0, 1, -1);
+
+        assert.deepEqual(Array.from(products, product => product.name), [
+            originalNames[1],
+            originalNames[0],
+            ...originalNames.slice(2)
+        ]);
+        assert.deepEqual(
+            JSON.parse(storedValues.get('shoppingListData')).categories[0].products.map(product => product.name),
+            Array.from(products, product => product.name)
+        );
+        assert.equal(productsTab.scrollTop, 120);
+
+        const savedData = storedValues.get('shoppingListData');
+        app.moveProduct(0, 0, -1);
+        assert.equal(storedValues.get('shoppingListData'), savedData);
+    });
+
     test(`${file}: création choisit une catégorie et ajoute l’ingrédient à la liste`, () => {
         const { app, context } = createApp(file);
         app.categories = app.getDefaultCategories();
